@@ -35,11 +35,11 @@ def serve(host: str, port: int, data_dir: str) -> None:
                     data = json.loads(payload.decode("utf-8"))
 
                     if not isinstance(data, dict):
-                        raise ValueError("Invalid request")
+                        raise ValueError("Invalid request")  # noqa: TRY004
 
                     name = data.get("name")
                     if not isinstance(name, str):
-                        raise ValueError("Invalid name")
+                        raise ValueError("Invalid name")  # noqa: TRY004
 
                     ticket = join(queue_path, name)
                     self.send_text(200, str(ticket))

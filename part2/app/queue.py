@@ -1,11 +1,13 @@
-﻿"""Queue stored as one name per line with file locking."""
+﻿
+"""Queue stored as one name per line with cross-platform file locking."""
 
 from __future__ import annotations
 
-import fcntl
 import os
 import tempfile
 from pathlib import Path
+
+from filelock import FileLock
 
 
 def join(path: str | Path, name: str) -> int:
@@ -25,9 +27,7 @@ def join(path: str | Path, name: str) -> int:
 
     lock_path = queue_path.with_name("queue.lock")
 
-    with lock_path.open("a", encoding="utf-8") as lock_file:
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-
+    with FileLock(str(lock_path)):
         if queue_path.exists():
             names = queue_path.read_text(
                 encoding="utf-8"
@@ -40,8 +40,6 @@ def join(path: str | Path, name: str) -> int:
         with queue_path.open("a", encoding="utf-8") as file:
             file.write(stripped_name + "\n")
 
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
-
     return ticket
 
 
@@ -52,9 +50,7 @@ def take(path: str | Path) -> str:
 
     lock_path = queue_path.with_name("queue.lock")
 
-    with lock_path.open("a", encoding="utf-8") as lock_file:
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-
+    with FileLock(str(lock_path)):
         if not queue_path.exists():
             raise LookupError("Queue is empty")
 
@@ -88,7 +84,5 @@ def take(path: str | Path) -> str:
         finally:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
-
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
     return first_name

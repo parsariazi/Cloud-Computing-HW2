@@ -1,5 +1,5 @@
 
-name: Part 2 - CI and Docker Publish
+name: Part 2 - CI/CD Pipeline
 
 on:
   push:
@@ -16,14 +16,43 @@ on:
       - ".github/workflows/**"
 
 permissions:
-  contents: read
+  contents: write
   packages: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
 
 jobs:
+  lint:
+    name: Lint Python and Docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Ruff
+        run: pip install ruff
+
+      - name: Run Ruff
+        run: ruff check part2/app part2/tools part2/tests
+
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: part2/Dockerfile
+
   test:
     name: Run Python Tests
+    needs: lint
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,18 +65,16 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
+          pip install -r part2/requirements.txt
           pip install -r part2/requirements-dev.txt
 
       - name: Run tests
-        run: |
-          python -m pytest -c part2/pytest.ini part2/tests -v
+        run: python -m pytest -c part2/pytest.ini part2/tests -v
 
-  publish:
-    name: Build and Push Docker Image
+  build:
+    name: Build Docker Image
     needs: test
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -55,7 +82,27 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GitHub Container Registry
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./part2
+          file: ./part2/Dockerfile
+          push: false
+          tags: lab-queue:test
+
+  push:
+    name: Push Docker Image to GHCR
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -69,7 +116,7 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/cc-hw2-queue
           tags: |
             type=raw,value=latest
-            type=sha,prefix=
+            type=sha,format=short,prefix=v
 
       - name: Build and push image
         uses: docker/build-push-action@v6
@@ -79,3 +126,54 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  pages:
+    name: Deploy GitHub Pages
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Set website version
+        run: |
+          VERSION="v${GITHUB_SHA::7}"
+          sed -i "s/__VERSION__/${VERSION}/g" part2/site/index.html
+
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./part2/site
+
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  tag:
+    name: Create Annotated Git Tag
+    needs:
+      - push
+      - pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create and push annotated tag
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          TAG="v${SHORT_SHA}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" "$GITHUB_SHA" -m "Release $TAG for commit $GITHUB_SHA"
+          git push origin "$TAG"

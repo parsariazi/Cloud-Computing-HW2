@@ -9,7 +9,6 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
-
 from app.queue import join, take
 from app.server import serve
 
