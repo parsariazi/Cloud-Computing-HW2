@@ -1,0 +1,23 @@
+﻿services:
+  app:
+    build: .
+    image: cc-hw2-queue:v1
+    environment:
+      PORT: "8000"
+      DATA_DIR: /data
+    volumes:
+      - queue-data:/data
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "${APP_PORT}:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  queue-data:

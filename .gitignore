@@ -12,3 +12,8 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# Part 2 environment secrets
+part2/.env
+# Pytest cache
+.pytest_cache/
