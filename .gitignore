@@ -1,0 +1,14 @@
+# Secrets
+part1/secrets/secret.txt
+
+# Secret image analysis artifacts
+part1/secrets/leaky.tar
+part1/secrets/safe.tar
+part1/secrets/leaky-layers/
+part1/secrets/safe-layers/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.venv/
+venv/
